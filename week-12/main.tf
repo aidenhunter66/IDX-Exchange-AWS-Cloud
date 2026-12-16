@@ -34,6 +34,12 @@ resource "aws_security_group" "property_api" {
 
 resource "aws_ecs_cluster" "training" {
   name = "training-cluster"
+
+  # Off by default; without it the ECS CPU metric has no data (Week 11 debug lab)
+  setting {
+    name  = "containerInsights"
+    value = "enabled"
+  }
 }
 
 resource "aws_iam_role" "ecs_execution" {
@@ -67,6 +73,14 @@ resource "aws_ecs_task_definition" "property_api" {
     essential    = true
     portMappings = [{ containerPort = 8080, hostPort = 8080 }]
     environment  = [{ name = "TABLE_NAME", value = aws_dynamodb_table.properties.name }]
+    logConfiguration = {
+      logDriver = "awslogs"
+      options = {
+        awslogs-group         = aws_cloudwatch_log_group.property_api.name
+        awslogs-region        = "us-east-1"
+        awslogs-stream-prefix = "property-api"
+      }
+    }
   }])
 }
 
@@ -124,8 +138,15 @@ resource "aws_lb_target_group" "property_api" {
   target_type = "ip"
   vpc_id      = module.vpc.vpc_id
 
+  # Stop sending to a dying task after 30s instead of the default 300s
+  deregistration_delay = 30
+
+  # A new task counts as healthy after 2 passes 10s apart (~20s) instead of 5 x 30s (~2.5 min)
   health_check {
-    path = "/health"
+    path                = "/health"
+    interval            = 10
+    healthy_threshold   = 2
+    unhealthy_threshold = 2
   }
 }
 
@@ -149,12 +170,6 @@ resource "aws_ecr_repository" "property_api" { //lets terraform destroy remove t
   force_delete = true
 }
 
-# Bring the existing CLI-made table under Terraform
-import {
-  to = aws_dynamodb_table.properties
-  id = "Properties"
-}
-
 resource "aws_dynamodb_table" "properties" {
   name         = "Properties"
   billing_mode = "PAY_PER_REQUEST"
@@ -163,6 +178,11 @@ resource "aws_dynamodb_table" "properties" {
   attribute {
     name = "L_ListingID"
     type = "S"
+  }
+
+  # Continuous backups: the table can be restored to any second in the last 35 days
+  point_in_time_recovery {
+    enabled = true
   }
 }
 
@@ -197,4 +217,123 @@ resource "aws_iam_role_policy" "ecs_task_dynamodb" {
       Resource = aws_dynamodb_table.properties.arn
     }]
   })
+}
+
+# ---------- Observability (Week 11, now in Terraform) ----------
+
+variable "alert_email" {
+  description = "Email address that receives alarm notifications (set in terraform.tfvars, which is gitignored)"
+  type        = string
+}
+
+resource "aws_cloudwatch_log_group" "property_api" {
+  name              = "/ecs/property-api"
+  retention_in_days = 7
+}
+
+resource "aws_sns_topic" "alerts" {
+  name = "training-alerts"
+}
+
+resource "aws_sns_topic_subscription" "alerts_email" {
+  topic_arn = aws_sns_topic.alerts.arn
+  protocol  = "email"
+  endpoint  = var.alert_email
+}
+
+resource "aws_cloudwatch_metric_alarm" "high_cpu" {
+  alarm_name          = "high-cpu-property-api"
+  namespace           = "AWS/ECS"
+  metric_name         = "CPUUtilization"
+  statistic           = "Average"
+  period              = 60
+  evaluation_periods  = 2
+  threshold           = 70
+  comparison_operator = "GreaterThanThreshold"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+
+  dimensions = {
+    ClusterName = aws_ecs_cluster.training.name
+    ServiceName = aws_ecs_service.property_api.name
+  }
+}
+
+resource "aws_cloudwatch_dashboard" "training" {
+  dashboard_name = "training-dashboard"
+  dashboard_body = jsonencode({
+    widgets = [
+      {
+        type   = "metric"
+        x      = 0
+        y      = 0
+        width  = 12
+        height = 6
+        properties = {
+          title   = "ECS CPU Utilization"
+          region  = "us-east-1"
+          stat    = "Average"
+          period  = 60
+          metrics = [["AWS/ECS", "CPUUtilization", "ServiceName", aws_ecs_service.property_api.name, "ClusterName", aws_ecs_cluster.training.name]]
+          annotations = {
+            horizontal = [{ label = "Alarm threshold", value = 70 }]
+          }
+        }
+      },
+      {
+        type   = "metric"
+        x      = 12
+        y      = 0
+        width  = 12
+        height = 6
+        properties = {
+          title  = "ALB requests & healthy tasks"
+          region = "us-east-1"
+          period = 60
+          metrics = [
+            ["AWS/ApplicationELB", "RequestCount", "LoadBalancer", aws_lb.property_api.arn_suffix, { stat = "Sum" }],
+            ["AWS/ApplicationELB", "HealthyHostCount", "TargetGroup", aws_lb_target_group.property_api.arn_suffix, "LoadBalancer", aws_lb.property_api.arn_suffix, { stat = "Minimum", yAxis = "right" }]
+          ]
+        }
+      }
+    ]
+  })
+}
+
+# ---------- CI/CD identity (Week 10, now in Terraform) ----------
+
+
+
+
+
+resource "aws_iam_openid_connect_provider" "github" {
+  url             = "https://token.actions.githubusercontent.com"
+  client_id_list  = ["sts.amazonaws.com"]
+  thumbprint_list = ["ab9d0263244dd0326eb67015705a667e79cfe998"]
+}
+
+# Only workflows in this one repo can assume this role (no long-lived keys in GitHub)
+resource "aws_iam_role" "github_actions" {
+  name = "github-actions-deploy-role"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Federated = aws_iam_openid_connect_provider.github.arn }
+      Action    = "sts:AssumeRoleWithWebIdentity"
+      Condition = {
+        StringEquals = { "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com" }
+        StringLike   = { "token.actions.githubusercontent.com:sub" = "repo:aidenhunter66@184317318/IDX-Exchange-AWS-Cloud@1382585146:*" }
+      }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "github_actions_ecr" {
+  role       = aws_iam_role.github_actions.name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryPowerUser"
+}
+
+resource "aws_iam_role_policy_attachment" "github_actions_ecs" {
+  role       = aws_iam_role.github_actions.name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonECS_FullAccess"
 }

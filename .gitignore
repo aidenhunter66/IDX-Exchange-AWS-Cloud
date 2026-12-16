@@ -6,3 +6,6 @@ __pycache__/
 .terraform/
 *.tfstate
 *.tfstate.*
+
+# Terraform variable files (may hold personal values like alert_email)
+*.tfvars
