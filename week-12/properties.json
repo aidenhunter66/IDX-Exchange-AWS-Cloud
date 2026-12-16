@@ -1,0 +1,117 @@
+[
+    {
+        "L_SystemPrice": {
+            "N": "3950000"
+        },
+        "L_ListingID": {
+            "S": "R100001"
+        },
+        "L_Status": {
+            "S": "Active"
+        },
+        "L_Keyword2": {
+            "N": "4"
+        },
+        "L_City": {
+            "S": "Beverly Hills"
+        },
+        "LM_Int2_3": {
+            "N": "3677"
+        },
+        "LM_Dec_3": {
+            "N": "5"
+        }
+    },
+    {
+        "L_SystemPrice": {
+            "N": "750000"
+        },
+        "L_ListingID": {
+            "S": "R100003"
+        },
+        "L_Status": {
+            "S": "Active"
+        },
+        "L_Keyword2": {
+            "N": "2"
+        },
+        "L_City": {
+            "S": "Sherman Oaks"
+        },
+        "LM_Int2_3": {
+            "N": "1225"
+        },
+        "LM_Dec_3": {
+            "N": "2"
+        }
+    },
+    {
+        "L_SystemPrice": {
+            "N": "1122426"
+        },
+        "L_ListingID": {
+            "S": "R100004"
+        },
+        "L_Status": {
+            "S": "Active"
+        },
+        "L_Keyword2": {
+            "N": "5"
+        },
+        "L_City": {
+            "S": "Mountain House"
+        },
+        "LM_Int2_3": {
+            "N": "2992"
+        },
+        "LM_Dec_3": {
+            "N": "4"
+        }
+    },
+    {
+        "L_SystemPrice": {
+            "N": "775000"
+        },
+        "L_ListingID": {
+            "S": "R100002"
+        },
+        "L_Status": {
+            "S": "Active"
+        },
+        "L_Keyword2": {
+            "N": "4"
+        },
+        "L_City": {
+            "S": "Lathrop"
+        },
+        "LM_Int2_3": {
+            "N": "2709"
+        },
+        "LM_Dec_3": {
+            "N": "3"
+        }
+    },
+    {
+        "L_SystemPrice": {
+            "N": "799000"
+        },
+        "L_ListingID": {
+            "S": "R100234"
+        },
+        "L_Status": {
+            "S": "Active"
+        },
+        "L_Keyword2": {
+            "N": "4"
+        },
+        "LM_Int2_3": {
+            "N": "1603"
+        },
+        "LM_Dec_3": {
+            "N": "2"
+        },
+        "L_City": {
+            "S": "San Leandro"
+        }
+    }
+]

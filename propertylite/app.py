@@ -1,12 +1,12 @@
-import csv, os
+import os
+import boto3
 from flask import Flask, jsonify, request
 
 app = Flask(__name__)
-DATA_PATH = os.environ.get("PROPERTY_DATA_PATH", "rets_property_sample.csv")
+table = boto3.resource("dynamodb", region_name="us-east-1").Table(os.environ.get("TABLE_NAME", "Properties"))
 
 def load_properties():
-    with open(DATA_PATH, newline="") as f:
-        return list(csv.DictReader(f))
+    return table.scan()["Items"]
 
 @app.route("/health")
 def health():
